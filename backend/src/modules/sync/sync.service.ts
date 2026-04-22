@@ -1,7 +1,7 @@
-import { Injectable, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { RepositorySyncEntity } from '../../entities/repository-sync.entity';
 import { StarredAccountEntity } from '../../entities/starred-account.entity';
 import { SyncTaskEntity } from '../../entities/sync-task.entity';
@@ -11,7 +11,7 @@ import { GiteaService } from '../gitea/gitea.service';
 import { SyncQueueService, TaskPage } from './sync-queue.service';
 
 @Injectable()
-export class SyncService implements OnModuleInit {
+export class SyncService {
   constructor(
     @InjectRepository(RepositorySyncEntity)
     private readonly repositorySyncRepo: Repository<RepositorySyncEntity>,
@@ -22,16 +22,6 @@ export class SyncService implements OnModuleInit {
     private readonly giteaService: GiteaService,
     private readonly syncQueueService: SyncQueueService,
   ) {}
-
-  async onModuleInit(): Promise<void> {
-    if (!this.configService.isConfigured()) {
-      return;
-    }
-    const unsynced = await this.repositorySyncRepo.find({ where: { lastSyncedAt: IsNull(), enabled: true } });
-    for (const entity of unsynced) {
-      await this.syncQueueService.enqueue(entity.fullName, () => this.syncEntity(entity));
-    }
-  }
 
   private requireConfigured(): void {
     if (!this.configService.isConfigured()) {
@@ -281,7 +271,7 @@ export class SyncService implements OnModuleInit {
     }
   }
 
-  private async syncEntity(entity: RepositorySyncEntity): Promise<RepositorySyncEntity> {
+  async syncEntity(entity: RepositorySyncEntity): Promise<RepositorySyncEntity> {
     const githubRepo = await this.githubService.getRepo(entity.fullName);
     await this.giteaService.syncRepository(githubRepo, this.normalizeBranches(entity.branches, githubRepo.default_branch));
     entity.owner = githubRepo.owner.login;

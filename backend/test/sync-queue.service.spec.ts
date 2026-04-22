@@ -1,5 +1,10 @@
 import { SyncQueueService } from '../src/modules/sync/sync-queue.service';
 
+const flushQueue = async (): Promise<void> => {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
 describe('SyncQueueService', () => {
   it('returns paged tasks with summary counts', async () => {
     const find = jest.fn().mockResolvedValue([{ id: 101, status: 'running' }]);
@@ -60,5 +65,24 @@ describe('SyncQueueService', () => {
     expect(page.pageSize).toBe(200);
     expect(page.pageCount).toBe(1);
     expect(page.summary).toEqual({ pending: 0, running: 0, done: 0, failed: 0 });
+  });
+
+  it('resumes an existing pending task without creating a new record', async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    const repo = {
+      save: jest.fn(),
+      update,
+    } as any;
+
+    const service = new SyncQueueService(repo);
+    const fn = jest.fn().mockResolvedValue(undefined);
+
+    service.resume(42, fn);
+    await flushQueue();
+
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenNthCalledWith(1, 42, expect.objectContaining({ status: 'running', startedAt: expect.any(String) }));
+    expect(update).toHaveBeenNthCalledWith(2, 42, expect.objectContaining({ status: 'done', finishedAt: expect.any(String) }));
   });
 });

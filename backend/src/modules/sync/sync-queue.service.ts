@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { SyncTaskEntity } from '../../entities/sync-task.entity';
@@ -30,7 +30,7 @@ export interface ActiveTaskItem {
 }
 
 @Injectable()
-export class SyncQueueService implements OnModuleInit {
+export class SyncQueueService {
   private static readonly DEFAULT_PAGE = 1;
   private static readonly DEFAULT_PAGE_SIZE = 50;
   private static readonly MAX_PAGE_SIZE = 200;
@@ -42,8 +42,7 @@ export class SyncQueueService implements OnModuleInit {
     private readonly taskRepo: Repository<SyncTaskEntity>,
   ) {}
 
-  async onModuleInit(): Promise<void> {
-    // Reset any tasks that were interrupted mid-run back to pending
+  async resetInterruptedTasks(): Promise<void> {
     await this.taskRepo.update({ status: 'running' }, { status: 'pending', startedAt: null });
   }
 
@@ -58,9 +57,16 @@ export class SyncQueueService implements OnModuleInit {
         finishedAt: null,
       }),
     );
-    this.queue.push({ taskId: task.id, fn });
-    void this.processNext();
+    this.queueTask(task.id, fn);
     return task;
+  }
+
+  async listPendingTasks(): Promise<SyncTaskEntity[]> {
+    return this.taskRepo.find({ where: { status: 'pending' }, order: { createdAt: 'ASC', id: 'ASC' } });
+  }
+
+  resume(taskId: number, fn: () => Promise<unknown>): void {
+    this.queueTask(taskId, fn);
   }
 
   async listTasks(options?: Partial<TaskPageOptions>): Promise<TaskPage> {
@@ -154,6 +160,11 @@ export class SyncQueueService implements OnModuleInit {
       repoFullName: item.repoFullName,
       status: item.status as ActiveTaskItem['status'],
     }));
+  }
+
+  private queueTask(taskId: number, fn: () => Promise<unknown>): void {
+    this.queue.push({ taskId, fn });
+    void this.processNext();
   }
 
   private async processNext(): Promise<void> {

@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import * as childProcess from 'node:child_process';
 import { GiteaService } from '../src/modules/gitea/gitea.service';
 
 describe('GiteaService', () => {
@@ -36,6 +38,30 @@ describe('GiteaService', () => {
           Authorization: 'token token',
           Sudo: 'alice',
         }),
+      }),
+    );
+  });
+
+  it('runs git with hidden window on Windows', async () => {
+    const spawnSpy = jest.spyOn(childProcess, 'spawn').mockImplementation(() => {
+      const stderr = new EventEmitter();
+      const proc = new EventEmitter() as EventEmitter & { stderr: EventEmitter };
+      proc.stderr = stderr;
+      setImmediate(() => proc.emit('exit', 0));
+      return proc as any;
+    });
+    const service = new GiteaService(configService);
+
+    await (service as any).runGit(['status'], 'C:/tmp/repo', { TEST_ENV: '1' });
+
+    expect(spawnSpy).toHaveBeenCalledWith(
+      'git',
+      ['status'],
+      expect.objectContaining({
+        cwd: 'C:/tmp/repo',
+        stdio: ['ignore', 'ignore', 'pipe'],
+        windowsHide: true,
+        env: expect.objectContaining({ TEST_ENV: '1' }),
       }),
     );
   });

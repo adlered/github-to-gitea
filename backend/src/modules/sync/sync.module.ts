@@ -6,6 +6,7 @@ import { SyncTaskEntity } from '../../entities/sync-task.entity';
 import { GithubService } from '../github/github.service';
 import { GiteaService } from '../gitea/gitea.service';
 import { AppConfigModule } from '../config/config.module';
+import { SyncBootstrapService } from './sync-bootstrap.service';
 import { SyncController } from './sync.controller';
 import { SyncService } from './sync.service';
 import { SyncQueueService } from './sync-queue.service';
@@ -14,6 +15,6 @@ import { WebhookController } from './webhook.controller';
 @Module({
   imports: [TypeOrmModule.forFeature([RepositorySyncEntity, SyncTaskEntity, StarredAccountEntity]), AppConfigModule],
   controllers: [SyncController, WebhookController],
-  providers: [SyncService, SyncQueueService, GithubService, GiteaService],
+  providers: [SyncService, SyncQueueService, SyncBootstrapService, GithubService, GiteaService],
 })
 export class SyncModule {}
